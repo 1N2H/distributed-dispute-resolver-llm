@@ -1,4 +1,45 @@
-# Distributed Dispute Management System
+# Distributed Dispute Resolver with LLM
+
+AI-arbitrated return and refund dispute system for e-commerce, built as a team project for the Distributed Systems course at the Vietnamese-German University (VGU), 2026. Forked from the team repository [mrsuero/multi_index_search](https://github.com/mrsuero/multi_index_search).
+
+**Demo video:** https://www.youtube.com/watch?v=ip2RNkMnRIQ
+
+## How it works
+
+```mermaid
+flowchart LR
+UI[Streamlit UI] --> M[FastAPI gateway master.py]
+M -->|fanout exchange| Q[(RabbitMQ)]
+Q --> WO[worker_order.py]
+Q --> WP[worker_policy.py]
+WO --> ES[(Elasticsearch)]
+WP --> ES
+WO -->|RPC reply| M
+WP -->|RPC reply| M
+M --> G[Gemini verdict]
+Q -. failures .-> DLQ[(Dead-letter queue)]
+```
+
+1. The gateway publishes each dispute to a RabbitMQ fanout exchange and waits for RPC replies.
+2. The order worker and the policy worker query Elasticsearch in parallel.
+3. The gateway aggregates both replies and asks Gemini for a structured verdict that cites the matching policy clause.
+4. Failed messages go to a dead-letter queue for inspection.
+
+## Results
+
+- All 6 test orders (ORD001-ORD006) received verdicts that follow the stored return policies, with reasons traceable to a specific clause.
+- Removing a global lock in the gateway (one RabbitMQ channel per RPC session) cut 20 concurrent requests from 42.5 s to 5.8 s (7.3x).
+
+## Team
+
+| Member | Main contribution |
+|---|---|
+| Pham Khac Uy | System architecture, `master.py` gateway and RPC sessions, thread-safety redesign (v3 to v4) |
+| Nguyen Huu Hieu | Worker layer: `worker_order.py` and `worker_policy.py` (two-step category lookup with full-text fallback), business vs infrastructure error handling with dead-letter queue, startup connection retry |
+| Nguyen Huu Tung | Streamlit UI (`app.py`), Docker Compose, `config.py`, `setup_db.py` and Elasticsearch mappings, documentation |
+| Do Minh Triet | Early design discussions and the first Elasticsearch schema draft |
+
+---
 
 A simulation of a distributed return and dispute processing pipeline. The project includes a central API gateway, two specialized workers, sample data on Elasticsearch, a RabbitMQ message queue, and a Streamlit interface for users to submit dispute cases and track results.
 
